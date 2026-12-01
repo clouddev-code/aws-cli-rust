@@ -51,6 +51,14 @@ AVAILABLE COMMANDS
 
        o password-data-available
 
+       o secondary-network-acl-association-create-complete
+
+       o secondary-network-acl-association-delete-complete
+
+       o secondary-network-acl-create-complete
+
+       o secondary-network-acl-delete-complete
+
        o secondary-network-create-complete
 
        o secondary-network-delete-complete
@@ -76,6 +84,22 @@ AVAILABLE COMMANDS
        o subnet-available
 
        o system-status-ok
+
+       o virtual-edge-network-gateway-create-complete
+
+       o virtual-edge-network-gateway-delete-complete
+
+       o virtual-edge-network-gateway-route-table-association-create-complete
+
+       o virtual-edge-network-gateway-route-table-association-delete-complete
+
+       o virtual-edge-network-gateway-route-table-create-complete
+
+       o virtual-edge-network-gateway-route-table-delete-complete
+
+       o virtual-edge-network-route-server-peer-create-complete
+
+       o virtual-edge-network-route-server-peer-delete-complete
 
        o volume-available
 
