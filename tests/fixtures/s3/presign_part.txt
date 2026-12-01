@@ -1,0 +1,1 @@
+https://bkt.s3.us-east-1.amazonaws.com/dir/my%20key.txt?part=&uploadId=upload%2Fid%2B1&partNumber=3&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDEXAMPLE%2F20150830%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20150830T123600Z&X-Amz-Expires=600&X-Amz-SignedHeaders=host&X-Amz-Signature=7feabe69672c0cceb103449ce950d2c0e8eddfccb0f1f8805b53002d6b4c792a

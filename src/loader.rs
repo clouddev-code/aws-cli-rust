@@ -17,6 +17,7 @@ pub const COMMAND_RENAMES: &[(&str, &str)] = &[
     ("config", "configservice"),
     ("eventbridgev2", "eventsv2"),
     ("agenttoolkit", "agent-toolkit"),
+    ("amplifygen3", "amplifygen3-api"),
 ];
 
 #[derive(Debug)]
