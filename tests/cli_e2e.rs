@@ -1150,6 +1150,20 @@ fn argument_renames_hidden_aliases_and_removed_commands() {
     assert!(find("create-o-auth2-token").unwrap().hidden);
     assert!(find("create-oauth2-token-with-iam").is_some());
     assert!(find("create-o-auth2-token-with-iam").is_none());
+
+    // handlers_registry: the amplifygen3 API is `amplifygen3-api`; awscli's
+    // `amplifygen3` is a high-level command that awsr does not implement.
+    let r = run(&["amplifygen3-api", "list-apps"], vec![ok("{}")]).unwrap();
+    assert_eq!(r.code, 0, "stderr: {}", r.stderr);
+    assert_eq!(r.requests[0].host, "amplifygen3.us-east-1.api.aws");
+    assert_eq!(r.requests[0].path, "/apps");
+    let r = run(&["amplifygen3", "list-apps"], vec![]).unwrap();
+    assert_eq!(r.code, 252);
+    assert!(
+        r.stderr.contains("Invalid choice: 'amplifygen3'"),
+        "{}",
+        r.stderr
+    );
 }
 
 #[test]

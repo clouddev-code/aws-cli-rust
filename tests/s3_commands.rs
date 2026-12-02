@@ -476,6 +476,61 @@ fn presign_matches_botocore() {
     assert_eq!(r.stdout, expected);
 }
 
+#[test]
+fn presign_part_matches_botocore() {
+    let Some(r) = run_s3(
+        &[
+            "presign",
+            "s3://bkt/dir/my key.txt",
+            "--expires-in",
+            "600",
+            "--upload-id",
+            "upload/id+1",
+            "--part-number",
+            "3",
+        ],
+        CONFIG,
+        Box::new(|_| ok("")),
+    ) else {
+        return;
+    };
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(r.requests.is_empty());
+    // `generate_presign.py part`: botocore's URL for GetPart.
+    let expected = std::fs::read_to_string(common::fixtures().join("s3/presign_part.txt")).unwrap();
+    assert_eq!(r.stdout, expected);
+
+    // Either option alone is a client-side validation error (252).
+    for extra in [["--upload-id", "abc"], ["--part-number", "3"]] {
+        let mut args = vec!["presign", "s3://bkt/k"];
+        args.extend(extra);
+        let r = run_s3(&args, CONFIG, Box::new(|_| ok(""))).unwrap();
+        assert_eq!(r.code, 252);
+        assert!(
+            r.stderr
+                .contains("--upload-id and --part-number must be specified together."),
+            "{}",
+            r.stderr
+        );
+        assert!(r.requests.is_empty());
+    }
+    let r = run_s3(
+        &[
+            "presign",
+            "s3://bkt/k",
+            "--upload-id",
+            "a",
+            "--part-number",
+            "x",
+        ],
+        CONFIG,
+        Box::new(|_| ok("")),
+    )
+    .unwrap();
+    assert_eq!(r.code, 252);
+    assert!(r.stderr.contains("invalid int value: 'x'"), "{}", r.stderr);
+}
+
 /// Handler wrapper that records the highest number of requests in flight.
 fn concurrency_probe(
     inner: impl Fn(&Request) -> Response + Send + Sync + 'static,

@@ -49,6 +49,8 @@ struct Args {
     filters: Vec<(bool, String)>,
     page_size: Option<i64>,
     expires_in: Option<u64>,
+    upload_id: Option<String>,
+    part_number: Option<i64>,
     acl: Option<String>,
     storage_class: Option<String>,
     content_type: Option<String>,
@@ -80,7 +82,7 @@ fn allowed(command: &str) -> &'static [&'static str] {
         ],
         "mb" => &["--tags"],
         "rb" => &["--force"],
-        "presign" => &["--expires-in"],
+        "presign" => &["--expires-in", "--upload-id", "--part-number"],
         "rm" => &[
             "--recursive",
             "--dryrun",
@@ -216,6 +218,8 @@ fn parse_args(command: &str, tokens: &[String]) -> Result<Args, Failure> {
             "--exclude" => a.filters.push((false, value)),
             "--page-size" => a.page_size = Some(int(&value)?),
             "--expires-in" => a.expires_in = Some(int(&value)?.max(0) as u64),
+            "--upload-id" => a.upload_id = Some(value),
+            "--part-number" => a.part_number = Some(int(&value)?),
             "--acl" => a.acl = Some(value),
             "--storage-class" => a.storage_class = Some(value),
             "--content-type" => a.content_type = Some(value),
@@ -733,11 +737,25 @@ impl S3<'_, '_> {
         let mut params = Map::new();
         params.insert("Bucket".into(), Value::Str(bucket));
         params.insert("Key".into(), Value::Str(key));
+        // `--upload-id` with `--part-number` presigns GetPart instead.
+        let op = match (&self.args.upload_id, self.args.part_number) {
+            (None, None) => "GetObject",
+            (Some(id), Some(n)) => {
+                params.insert("UploadId".into(), Value::Str(id.clone()));
+                params.insert("PartNumber".into(), Value::Int(n));
+                "GetPart"
+            }
+            _ => {
+                return Err(Failure::usage(
+                    "--upload-id and --part-number must be specified together.",
+                ));
+            }
+        };
         let expires = self.args.expires_in.unwrap_or(3600);
         let url = self
             .client
-            .presign_url("GetObject", &Value::Map(params), expires)
-            .map_err(service("GetObject"))?;
+            .presign_url(op, &Value::Map(params), expires)
+            .map_err(service(op))?;
         let _ = writeln!(self.out, "{url}");
         Ok(0)
     }
