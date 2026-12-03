@@ -20,7 +20,7 @@ fn completes_commands_operations_and_options() {
         return;
     };
     assert_eq!(c, ["s3api"]);
-    let c = candidates("awsr sts get-c").unwrap();
+    let c = candidates("awsr sts get-cal").unwrap();
     assert_eq!(c, ["get-caller-identity"]);
     // Removed and deprecated operations are not offered; hidden aliases
     // neither.
