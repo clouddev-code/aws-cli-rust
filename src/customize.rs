@@ -162,6 +162,25 @@ pub const ARGUMENT_RENAMES: &[(&str, &str)] = &[
         "rtbfabric.get-available-module-version.version",
         "module-version",
     ),
+    ("context.execute-sql.query", "sql-query"),
+    ("context.search-agent-context.query", "search-query"),
+    ("context.get-ontology.version", "ontology-version"),
+    (
+        "context.get-curation-policy.version",
+        "curation-policy-version",
+    ),
+    (
+        "customer-profiles.create-domain-replica-definition.region",
+        "replica-region",
+    ),
+    (
+        "customer-profiles.get-domain-replica-definition.region",
+        "replica-region",
+    ),
+    (
+        "customer-profiles.update-domain-replica-definition.region",
+        "replica-region",
+    ),
 ];
 
 /// `argrename.HIDDEN_ALIASES`: the old spelling keeps working, undocumented.
@@ -256,12 +275,14 @@ pub const REMOVED_COMMANDS: &[(&str, &[&str])] = &[
     ("logs", &["get-log-object"]),
     ("polly", &["start-speech-synthesis-stream"]),
     ("connecthealth", &["start-medical-scribe-listening-session"]),
+    ("context", &["agentic-retrieve-stream"]),
     ("devops-agent", &["send-message"]),
     (
         "sagemakertrainingsessionruntime",
         &["sample-training-session-with-response-stream"],
     ),
     ("healthlake", &["update-profile-with-agent"]),
+    ("assurance", &["chat"]),
 ];
 
 /// Command renames: `(command, old, new, keep_old_as_hidden_alias)`

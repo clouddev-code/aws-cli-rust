@@ -1140,6 +1140,41 @@ fn argument_renames_hidden_aliases_and_removed_commands() {
     .unwrap();
     assert_eq!(r.code, 252);
     assert!(r.stderr.contains("Invalid choice: 'verify-email-address'"));
+    for (service, command) in [
+        ("context", "agentic-retrieve-stream"),
+        ("assurance", "chat"),
+    ] {
+        let r = run(&[service, command], vec![]).unwrap();
+        assert_eq!(r.code, 252);
+        assert!(
+            r.stderr.contains(&format!("Invalid choice: '{command}'")),
+            "{}",
+            r.stderr
+        );
+    }
+
+    // A member named like a global option: `--region` stays the global one.
+    let r = run(
+        &[
+            "customer-profiles",
+            "create-domain-replica-definition",
+            "--domain-name",
+            "d",
+            "--replica-region",
+            "us-west-2",
+            "--kms-key",
+            "k",
+            "--region",
+            "eu-west-1",
+        ],
+        vec![ok("{}")],
+    )
+    .unwrap();
+    assert_eq!(r.code, 0, "stderr: {}", r.stderr);
+    assert_eq!(r.requests[0].host, "profile.eu-west-1.amazonaws.com");
+    assert_eq!(r.requests[0].path, "/domains/d/replica-definitions");
+    let sent: serde_json::Value = serde_json::from_str(&body(&r.requests[0])).unwrap();
+    assert_eq!(sent["Region"], "us-west-2");
 
     // signin.py: renamed, with the old name kept as a hidden alias.
     let loader = common::loader_or_skip().unwrap();
