@@ -2,5 +2,5 @@
 # reference checkout (reference/aws-cli) come from.
 #   make fetch-upstream             check out this release
 #   make update-upstream [TAG=...]  move to the latest (or given) release
-tag = 2.43.6
-commit = 8b069677ce578ad9db91caade396796115d286bd
+tag = 2.43.7
+commit = 994729f7bf2acec53328f731b449b7b310b4416d
