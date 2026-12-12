@@ -10,8 +10,9 @@ static SPECIAL_CASE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Z]{2,}s$
 
 /// Names that the regular transformation gets wrong, copied verbatim from
 /// `botocore/__init__.py` (`_xform_cache`). Values use `_`; the `-` variant
-/// is derived.
-const OVERRIDES: &[(&str, &str)] = &[
+/// is derived. `tests/upstream_tables.rs` checks it against the reference
+/// checkout.
+pub const OVERRIDES: &[(&str, &str)] = &[
     ("CreateCachediSCSIVolume", "create_cached_iscsi_volume"),
     (
         "DescribeCachediSCSIVolumes",
@@ -56,6 +57,7 @@ const OVERRIDES: &[(&str, &str)] = &[
         "DeleteWhatsAppMessageTemplate",
         "delete_whatsapp_message_template",
     ),
+    ("DeleteWhatsAppUsername", "delete_whatsapp_username"),
     ("DeprecateWhatsAppFlow", "deprecate_whatsapp_flow"),
     (
         "DisassociateWhatsAppBusinessAccount",
@@ -95,6 +97,10 @@ const OVERRIDES: &[(&str, &str)] = &[
         "ListWhatsAppTemplateLibrary",
         "list_whatsapp_template_library",
     ),
+    (
+        "ListWhatsAppUsernameSuggestions",
+        "list_whatsapp_username_suggestions",
+    ),
     ("PostWhatsAppMessageMedia", "post_whatsapp_message_media"),
     ("PublishWhatsAppFlow", "publish_whatsapp_flow"),
     (
@@ -122,6 +128,7 @@ const OVERRIDES: &[(&str, &str)] = &[
         "UpdateWhatsAppMessageTemplate",
         "update_whatsapp_message_template",
     ),
+    ("UpdateWhatsAppUsername", "update_whatsapp_username"),
 ];
 
 /// Convert a CamelCase name using `sep` as the word separator.

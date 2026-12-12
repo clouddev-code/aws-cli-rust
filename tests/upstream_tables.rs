@@ -1,15 +1,18 @@
-//! The hand-ported customization tables in `src/customize.rs` must match the
-//! aws-cli checkout in `reference/aws-cli` (`argrename.py`, `removals.py`).
-//! The upstream sync only moves models, so a new entry upstream shows up
-//! here as a failure instead of being missed.
+//! The hand-ported tables in `src/customize.rs` and `src/naming.rs` must
+//! match the aws-cli checkout in `reference/aws-cli` (`argrename.py`,
+//! `removals.py`, the `_xform_cache` in `botocore/__init__.py`). The upstream
+//! sync only moves models, so a new entry upstream shows up here as a
+//! failure instead of being missed.
 
 use awsr::customize::{ARGUMENT_RENAMES, HIDDEN_ALIASES, REMOVED_COMMANDS};
+use awsr::naming::OVERRIDES;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-fn customization(file: &str) -> Option<String> {
+/// `file` under `reference/aws-cli/awscli`, or `None` without the checkout.
+fn upstream(file: &str) -> Option<String> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("reference/aws-cli/awscli/customizations")
+        .join("reference/aws-cli/awscli")
         .join(file);
     match std::fs::read_to_string(&path) {
         Ok(s) => Some(s),
@@ -52,7 +55,7 @@ fn table(entries: &[(&str, &str)]) -> BTreeSet<(String, String)> {
 
 #[test]
 fn argument_renames_match_argrename_py() {
-    let Some(src) = customization("argrename.py") else {
+    let Some(src) = upstream("customizations/argrename.py") else {
         return;
     };
     assert_eq!(table(ARGUMENT_RENAMES), dict(&src, "ARGUMENT_RENAMES"));
@@ -61,7 +64,7 @@ fn argument_renames_match_argrename_py() {
 
 #[test]
 fn removed_commands_match_removals_py() {
-    let Some(src) = customization("removals.py") else {
+    let Some(src) = upstream("customizations/removals.py") else {
         return;
     };
     let mut upstream = BTreeSet::new();
@@ -86,4 +89,26 @@ fn removed_commands_match_removals_py() {
         })
         .collect();
     assert_eq!(ours, upstream);
+}
+
+#[test]
+fn name_overrides_match_xform_cache() {
+    let Some(src) = upstream("botocore/__init__.py") else {
+        return;
+    };
+    let start = src
+        .find("\n_xform_cache = {")
+        .expect("_xform_cache not found");
+    let body = &src[start..];
+    let body = &body[..body.find("\n}").unwrap()];
+    // Entries are `('CamelName', sep): 'transformed'`.
+    let strings = quoted(body);
+    assert!(strings.len().is_multiple_of(3), "_xform_cache: odd entries");
+    // OVERRIDES keeps the `_` form and derives the `-` one, so both forms of
+    // a name must collapse to one entry.
+    let cache: BTreeSet<_> = strings
+        .chunks(3)
+        .map(|e| (e[0].to_string(), e[2].replace(e[1], "_")))
+        .collect();
+    assert_eq!(table(OVERRIDES), cache);
 }
