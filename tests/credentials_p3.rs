@@ -683,6 +683,148 @@ fn legacy_sso_profile_with_expired_token() {
     assert!(r.requests.is_empty());
 }
 
+/// aws-cli 2.44.0: malformed token caches and credentials without an
+/// expiration are reported instead of being used.
+#[test]
+fn malformed_token_caches_and_missing_expirations() {
+    // `SSOTokenLoader`: a token file that is not JSON, lacks accessToken or
+    // has an unparseable expiresAt is invalid (named by its start URL).
+    let home = Home::new("ssoinvalid");
+    let token_path = home.path(&format!(".aws/sso/cache/{}.json", sha1_hex("corp")));
+    let s = Setup::new(&home, SSO_CONFIG);
+    let Some(r) = s.run(&["sts", "get-caller-identity", "--profile", "dev"], vec![]) else {
+        return;
+    };
+    assert_eq!(r.code, 255);
+    assert!(
+        r.stderr
+            .contains("Error loading SSO Token: Token for corp does not exist"),
+        "{}",
+        r.stderr
+    );
+    for token in [
+        "{not json",
+        r#"{"expiresAt":"2015-08-30T20:00:00Z"}"#,
+        r#"{"accessToken":"t"}"#,
+        r#"{"accessToken":"t","expiresAt":"tomorrow"}"#,
+        r#"{"accessToken":"t","expiresAt":12}"#,
+    ] {
+        std::fs::create_dir_all(token_path.parent().unwrap()).unwrap();
+        std::fs::write(&token_path, token).unwrap();
+        let r = s
+            .run(&["sts", "get-caller-identity", "--profile", "dev"], vec![])
+            .unwrap();
+        assert_eq!(r.code, 255, "{token}");
+        assert!(
+            r.stderr.contains(
+                "Error loading SSO Token: Token for https://corp.awsapps.com/start is invalid"
+            ),
+            "{token}: {}",
+            r.stderr
+        );
+        assert!(r.requests.is_empty(), "{token}");
+    }
+
+    // `SSOCredentialFetcher`: role credentials need an expiration.
+    std::fs::write(
+        &token_path,
+        r#"{"accessToken":"tok","expiresAt":"2015-08-30T20:00:00Z"}"#,
+    )
+    .unwrap();
+    let r = s
+        .run(
+            &["sts", "get-caller-identity", "--profile", "dev"],
+            vec![ok(
+                r#"{"roleCredentials":{"accessKeyId":"ASIASSO","secretAccessKey":"s","sessionToken":"t"}}"#,
+            )],
+        )
+        .unwrap();
+    assert_eq!(r.code, 255);
+    assert!(
+        r.stderr.contains(
+            "Error when retrieving credentials from sso: Response did not contain: expiration"
+        ),
+        "{}",
+        r.stderr
+    );
+    assert_eq!(r.requests.len(), 1);
+    assert!(cache_files(&home.path(".aws/cli/cache")).is_empty());
+
+    // `LoginCredentialFetcher._load_token`: a cache file that is not a JSON
+    // object, or whose access token cannot be read, is malformed.
+    let home = Home::new("logininvalid");
+    let path = home.path(&format!(
+        ".aws/login/cache/{}.json",
+        sha256_hex("arn:aws:iam::123456789012:user/me")
+    ));
+    let s = Setup::new(
+        &home,
+        "[profile console]\nlogin_session = arn:aws:iam::123456789012:user/me\n",
+    );
+    let base = serde_json::json!({
+        "accessToken": {"accessKeyId": "ASIALOGIN", "secretAccessKey": "s", "sessionToken": "t",
+                        "accountId": "123456789012", "expiresAt": "2015-08-30T13:00:00Z"},
+        "refreshToken": "rt-1", "clientId": "c", "dpopKey": "k"
+    });
+    let without = |field: &str| {
+        let mut t = base.clone();
+        t["accessToken"].as_object_mut().unwrap().remove(field);
+        t.to_string()
+    };
+    let mut bad_expiry = base.clone();
+    bad_expiry["accessToken"]["expiresAt"] = "soon".into();
+    for token in [
+        "{not json".to_string(),
+        "[]".to_string(),
+        without("expiresAt"),
+        without("accessKeyId"),
+        bad_expiry.to_string(),
+    ] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, &token).unwrap();
+        let Some(r) = s.run(
+            &["sts", "get-caller-identity", "--profile", "console"],
+            vec![],
+        ) else {
+            return;
+        };
+        assert_eq!(r.code, 255, "{token}");
+        assert!(
+            r.stderr.contains(
+                "Failed to load access token from token cache, the cached token is malformed. Please reauthenticate with 'aws login'."
+            ),
+            "{token}: {}",
+            r.stderr
+        );
+        assert!(r.requests.is_empty(), "{token}");
+    }
+
+    // `ContainerProvider`: the response needs an Expiration (not retried).
+    let home = Home::new("containernoexp");
+    let mut s = Setup::new(&home, "");
+    s.env.push((
+        "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+        "/v2/credentials/x".into(),
+    ));
+    let r = s
+        .run(
+            &["sts", "get-caller-identity"],
+            vec![ok(
+                r#"{"AccessKeyId":"ASIAECS","SecretAccessKey":"s","Token":"t"}"#,
+            )],
+        )
+        .unwrap();
+    assert_eq!(r.code, 255);
+    assert!(
+        r.stderr.contains(
+            "Error when retrieving credentials from container-role: Response did not contain: Expiration"
+        ),
+        "{}",
+        r.stderr
+    );
+    assert_eq!(r.requests.len(), 1);
+}
+
 #[test]
 fn sso_login_device_flow_and_logout() {
     let home = Home::new("ssologin");

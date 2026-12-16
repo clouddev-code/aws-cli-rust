@@ -118,6 +118,12 @@ pub fn container(ctx: &Context) -> Result<Option<Credentials>> {
             && let Ok(doc) = serde_json::from_slice::<J>(&resp.body)
             && let Some(c) = creds_from(&doc, "Token")
         {
+            // `_require_expiration`
+            if doc.get("Expiration").is_none_or(J::is_null) {
+                return Err(CredentialError::Retrieval(
+                    "Error when retrieving credentials from container-role: Response did not contain: Expiration".into(),
+                ));
+            }
             return Ok(Some(c));
         }
     }

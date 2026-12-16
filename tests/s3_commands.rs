@@ -937,18 +937,55 @@ fn mv_removes_sources_and_website() {
     assert_eq!(r.code, 1);
     assert!(r.requests.iter().all(|q| q.method != "DELETE"));
 
-    let r = run_s3(
-        &["mv", "s3://b/k", "s3://b/k"],
-        CONFIG,
-        Box::new(|_| ok("")),
-    )
-    .unwrap();
-    assert_eq!(r.code, 252);
-    assert!(
-        r.stderr.contains("Cannot mv a file onto itself"),
-        "{}",
-        r.stderr
-    );
+    // `CommandParameters._same_path` (the 2.44.0 rule: with --recursive, the
+    // same prefix with and without a trailing slash). Rejected before any
+    // request, with the paths as given (a bucket alone gains a `/`).
+    for (args, shown) in [
+        (&["mv", "s3://b/k", "s3://b/k"][..], "s3://b/k - s3://b/k"),
+        (&["mv", "s3://b/k", "s3://b/"], "s3://b/k - s3://b/"),
+        (&["mv", "s3://b/k", "s3://b"], "s3://b/k - s3://b/"),
+        (&["mv", "s3://b/d/k", "s3://b/d/"], "s3://b/d/k - s3://b/d/"),
+        (
+            &["mv", "s3://b/p/", "s3://b/p/", "--recursive"],
+            "s3://b/p/ - s3://b/p/",
+        ),
+        (
+            &["mv", "s3://b/p", "s3://b/p/", "--recursive"],
+            "s3://b/p - s3://b/p/",
+        ),
+        (
+            &["mv", "s3://b/p/", "s3://b/p", "--recursive"],
+            "s3://b/p/ - s3://b/p",
+        ),
+        (
+            &["mv", "s3://b", "s3://b/", "--recursive"],
+            "s3://b/ - s3://b/",
+        ),
+    ] {
+        let r = run_s3(args, CONFIG, Box::new(|_| ok(""))).unwrap();
+        assert_eq!(r.code, 252, "{args:?}");
+        assert!(
+            r.stderr
+                .contains(&format!("Cannot mv a file onto itself: {shown}")),
+            "{args:?}: {}",
+            r.stderr
+        );
+        assert!(r.requests.is_empty(), "{args:?}");
+    }
+    // Different paths: the trailing-slash rule applies to --recursive only,
+    // and `s3://b/p` is not `s3://b/p/p`.
+    for args in [
+        &["mv", "s3://b/p", "s3://b/p/"][..],
+        &["mv", "s3://b/p/", "s3://b/q/", "--recursive"],
+        &["mv", "s3://b/p", "s3://c/p/", "--recursive"],
+    ] {
+        let r = run_s3(args, CONFIG, Box::new(|_| ok(""))).unwrap();
+        assert!(
+            !r.stderr.contains("Cannot mv a file onto itself"),
+            "{args:?}: {}",
+            r.stderr
+        );
+    }
 
     let r = run_s3(
         &[
