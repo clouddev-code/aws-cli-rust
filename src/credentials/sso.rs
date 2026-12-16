@@ -128,9 +128,15 @@ pub fn provider(r: &Resolver, name: &str) -> Result<Option<Credentials>> {
             .unwrap_or_default()
             .to_string()
     };
+    // `_require_expiration`
     let expiration_ms = match rc.get("expiration") {
         Some(Value::Int(ms)) => *ms,
-        _ => 0,
+        _ => {
+            return Err(CredentialError::Retrieval(
+                "Error when retrieving credentials from sso: Response did not contain: expiration"
+                    .into(),
+            ));
+        }
     };
     let expiration = DateTime::from_timestamp(expiration_ms / 1000, 0).unwrap_or(now);
     let doc = json!({
@@ -188,19 +194,28 @@ pub fn access_token(ctx: &Context, cfg: &SsoConfig) -> Result<String> {
     let cache = token_cache(ctx);
     let key = token_key(cfg);
     let name = cfg.session_name.as_deref().unwrap_or(&cfg.start_url);
-    let token = cache
-        .get(&key)
-        .filter(|t| t.get("accessToken").is_some() && t.get("expiresAt").is_some())
-        .ok_or_else(|| {
-            CredentialError::Retrieval(format!(
-                "Error loading SSO Token: Token for {name} does not exist"
-            ))
-        })?;
+    // `SSOTokenLoader`: a token file that exists but is not JSON, lacks
+    // accessToken or has an unparseable expiresAt is invalid.
+    if !cache.path(&key).is_file() {
+        return Err(CredentialError::Retrieval(format!(
+            "Error loading SSO Token: Token for {name} does not exist"
+        )));
+    }
+    let token = cache.get(&key);
+    let (Some(token), Some(expires_at)) = (
+        token.as_ref().filter(|t| t.get("accessToken").is_some()),
+        token
+            .as_ref()
+            .and_then(|t| t.get("expiresAt"))
+            .and_then(J::as_str)
+            .and_then(timestamp::parse),
+    ) else {
+        return Err(CredentialError::Retrieval(format!(
+            "Error loading SSO Token: Token for {} is invalid",
+            cfg.start_url
+        )));
+    };
     let now = (ctx.now)();
-    let expires_at = token["expiresAt"]
-        .as_str()
-        .and_then(timestamp::parse)
-        .unwrap_or(now);
     let remaining = (expires_at - now).num_seconds();
 
     // Legacy (non sso-session) profiles cannot refresh.
@@ -214,7 +229,7 @@ pub fn access_token(ctx: &Context, cfg: &SsoConfig) -> Result<String> {
             .to_string());
     }
     if remaining < REFRESH_WINDOW_SECS
-        && let Some(new) = refresh_token(ctx, cfg, &token, now)
+        && let Some(new) = refresh_token(ctx, cfg, token, now)
     {
         let _ = cache.set(&key, &new);
         return Ok(new["accessToken"].as_str().unwrap_or_default().to_string());

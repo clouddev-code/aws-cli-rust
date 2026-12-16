@@ -19,6 +19,7 @@ use serde_json::{Value as J, json};
 
 /// Tokens with more than this left are used without refreshing.
 const REFRESH_THRESHOLD_SECS: i64 = 5 * 60;
+const MALFORMED_TOKEN_MESSAGE: &str = "Failed to load access token from token cache, the cached token is malformed. Please reauthenticate with 'aws login'.";
 
 fn load_err(m: impl Into<String>) -> CredentialError {
     CredentialError::Retrieval(m.into())
@@ -37,13 +38,18 @@ pub fn provider(r: &Resolver, name: &str) -> Result<Option<Credentials>> {
     };
     let cache = token_cache(r.ctx);
     let key = cache::sha256_hex(&session);
-    let token = cache.get(&key).ok_or_else(|| {
-        load_err(format!(
+    if !cache.path(&key).is_file() {
+        return Err(load_err(format!(
             "Unable to load a existing login session for session {session}, Please reauthenticate with 'aws login'."
-        ))
-    })?;
-    let access = token.get("accessToken");
-    if access.is_none()
+        )));
+    }
+    // `_load_token`: a file that is not a JSON object, or whose access token
+    // lacks a field or has an unparseable expiresAt, is malformed.
+    let token = cache
+        .get(&key)
+        .filter(J::is_object)
+        .ok_or_else(|| load_err(MALFORMED_TOKEN_MESSAGE))?;
+    if token.get("accessToken").is_none()
         || ["refreshToken", "dpopKey", "clientId"]
             .iter()
             .any(|k| token.get(k).is_none())
@@ -52,31 +58,40 @@ pub fn provider(r: &Resolver, name: &str) -> Result<Option<Credentials>> {
             "Failed to load access token from token cache, missing one or more required fields.",
         ));
     }
+    let access = &token["accessToken"];
+    let expires = [
+        "accessKeyId",
+        "secretAccessKey",
+        "sessionToken",
+        "accountId",
+    ]
+    .iter()
+    .all(|k| access.get(k).is_some())
+    .then(|| {
+        access
+            .get("expiresAt")
+            .and_then(J::as_str)
+            .and_then(timestamp::parse)
+    })
+    .flatten()
+    .ok_or_else(|| load_err(MALFORMED_TOKEN_MESSAGE))?;
     let now = (r.ctx.now)();
-    let expires = access
-        .and_then(|a| a.get("expiresAt"))
-        .and_then(J::as_str)
-        .and_then(timestamp::parse);
-    if let Some(exp) = expires
-        && (exp - now).num_seconds() > REFRESH_THRESHOLD_SECS
-    {
-        return to_credentials(&token).map(Some);
+    if (expires - now).num_seconds() > REFRESH_THRESHOLD_SECS {
+        return Ok(Some(to_credentials(&token)));
     }
     let refreshed = refresh(r, &token)?;
     let _ = cache.set(&key, &refreshed);
-    to_credentials(&refreshed).map(Some)
+    Ok(Some(to_credentials(&refreshed)))
 }
 
-fn to_credentials(token: &J) -> Result<Credentials> {
+fn to_credentials(token: &J) -> Credentials {
     let a = &token["accessToken"];
     let field = |k: &str| a.get(k).and_then(J::as_str).map(str::to_string);
-    Ok(Credentials {
-        access_key: field("accessKeyId")
-            .ok_or_else(|| load_err("login token without accessKeyId"))?,
-        secret_key: field("secretAccessKey")
-            .ok_or_else(|| load_err("login token without secretAccessKey"))?,
+    Credentials {
+        access_key: field("accessKeyId").unwrap_or_default(),
+        secret_key: field("secretAccessKey").unwrap_or_default(),
         session_token: field("sessionToken"),
-    })
+    }
 }
 
 /// `LoginCredentialFetcher.refresh_credentials`.

@@ -172,6 +172,9 @@ const THROTTLED_ERROR_CODES: &[&str] = &[
     "PriorRequestNotComplete",
     "EC2ThrottledException",
 ];
+/// `INVALID_CREDENTIAL_ERROR_CODES`: the service rejected the signing
+/// credentials as expired.
+const INVALID_CREDENTIAL_ERROR_CODES: &[&str] = &["ExpiredToken", "ExpiredTokenException"];
 
 /// `ModeledRetryErrorDetector`: the operation's modeled error that `code`
 /// names, by shape name or modeled error code.
@@ -223,9 +226,10 @@ fn is_throttling(op: &Operation, resp: &crate::http::Response, code: Option<&str
 }
 
 /// `StandardRetryConditions` minus the attempt limit: transient errors,
-/// throttling (by code or an unmodeled 429), errors modeled as `retryable`,
-/// and the special cases (STS `IDPCommunicationError`, DynamoDB CRC32
-/// mismatches).
+/// throttling (by code or an unmodeled 429), expired credentials (an
+/// unmodeled `INVALID_CREDENTIAL_ERROR_CODES`), errors modeled as
+/// `retryable`, and the special cases (STS `IDPCommunicationError`, DynamoDB
+/// CRC32 mismatches).
 fn retryable(op: &Operation, resp: &crate::http::Response, code: Option<&str>) -> bool {
     if TRANSIENT_STATUS_CODES.contains(&resp.status) || throttling_status(op, resp, code) {
         return true;
@@ -235,6 +239,11 @@ fn retryable(op: &Operation, resp: &crate::http::Response, code: Option<&str>) -
             || THROTTLED_ERROR_CODES.contains(&code)
             || modeled_retry(op, code).is_some()
         {
+            return true;
+        }
+        // `InvalidCredentialRetryableChecker`: a modeled one may be about a
+        // token in the request, not the signing credentials.
+        if INVALID_CREDENTIAL_ERROR_CODES.contains(&code) && modeled_error(op, code).is_none() {
             return true;
         }
         if op.model.service_name == "sts" && code == "IDPCommunicationError" {

@@ -1350,6 +1350,41 @@ fn standard_retries_transient_and_throttling_errors() {
     .unwrap();
     assert_eq!(r.requests.len(), 1);
 
+    // `InvalidCredentialRetryableChecker` (2.44.0): ExpiredToken and
+    // ExpiredTokenException are retried like transient errors, unless the
+    // operation models the code (then it may be about a token in the
+    // request, such as AssumeRole's).
+    for code in ["ExpiredToken", "ExpiredTokenException"] {
+        let expired = format!(
+            "<ErrorResponse><Error><Code>{code}</Code><Message>expired</Message></Error></ErrorResponse>"
+        );
+        let (r, sleeps) = run_recording_sleeps(
+            &["sts", "get-caller-identity"],
+            vec![status(400, &expired), ok(identity)],
+            default_env(),
+        )
+        .unwrap();
+        assert_eq!(r.code, 0, "{code}: {}", r.stderr);
+        assert_eq!(r.requests.len(), 2, "{code}");
+        assert_eq!(sleeps, [secs(FAKE_RAND * 0.05)], "{code}");
+    }
+    let expired = r#"<ErrorResponse><Error><Code>ExpiredTokenException</Code><Message>expired</Message></Error></ErrorResponse>"#;
+    let (r, _) = run_recording_sleeps(
+        &[
+            "sts",
+            "assume-role",
+            "--role-arn",
+            "arn:aws:iam::123456789012:role/r",
+            "--role-session-name",
+            "session",
+        ],
+        vec![status(400, expired)],
+        default_env(),
+    )
+    .unwrap();
+    assert_eq!(r.requests.len(), 1, "stderr: {}", r.stderr);
+    assert!(r.stderr.contains("ExpiredTokenException"), "{}", r.stderr);
+
     // max_attempts and retry_mode.
     let mut env = default_env();
     env.insert("AWS_MAX_ATTEMPTS".into(), "1".into());

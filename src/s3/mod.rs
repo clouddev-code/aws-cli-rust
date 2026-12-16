@@ -237,6 +237,33 @@ fn parse_args(command: &str, tokens: &[String]) -> Result<Args, Failure> {
     Ok(a)
 }
 
+/// `CommandParameters._normalize_s3_trailing_slash`: `s3://bucket` becomes
+/// `s3://bucket/`.
+fn normalize_bucket_slash(path: &str) -> String {
+    match path.strip_prefix("s3://") {
+        Some(rest) if !rest.contains('/') => format!("{path}/"),
+        _ => path.to_string(),
+    }
+}
+
+/// `CommandParameters._same_path` for two `s3://` paths (`dir_op` is
+/// `--recursive`): equal, equal but for a trailing slash with `--recursive`,
+/// or `dest` a prefix that would receive `src` under its own name.
+fn same_s3_path(src: &str, dest: &str, recursive: bool) -> bool {
+    if src == dest {
+        return true;
+    }
+    // `str.removesuffix('/')`: one slash only.
+    if recursive && src.strip_suffix('/').unwrap_or(src) == dest.strip_suffix('/').unwrap_or(dest) {
+        return true;
+    }
+    dest.ends_with('/')
+        && src
+            .rsplit('/')
+            .next()
+            .is_some_and(|base| src == format!("{dest}{base}"))
+}
+
 /// `find_bucket_key` on a path without `s3://`.
 fn bucket_key(path: &str) -> (String, String) {
     let path = path.strip_prefix("s3://").unwrap_or(path);
@@ -971,8 +998,16 @@ impl S3<'_, '_> {
         let dest = self.path(1, usage)?;
         let cwd = std::env::current_dir().map_err(Failure::general)?;
         let dir = self.direction(&src, &dest, usage)?;
-        let mut plan = Plan::default();
         let recursive = self.args.recursive;
+        if is_move && matches!(dir, Direction::Copy) {
+            let (src, dest) = (normalize_bucket_slash(&src), normalize_bucket_slash(&dest));
+            if same_s3_path(&src, &dest, recursive) {
+                return Err(Failure::usage(format!(
+                    "Cannot mv a file onto itself: {src} - {dest}"
+                )));
+            }
+        }
+        let mut plan = Plan::default();
         match dir {
             Direction::Upload => {
                 let local = cwd.join(&src);
@@ -1075,11 +1110,6 @@ impl S3<'_, '_> {
                 } else {
                     if key.is_empty() || key.ends_with('/') {
                         key.push_str(src_key.rsplit('/').next().unwrap_or(&src_key));
-                    }
-                    if is_move && src_bucket == bucket && src_key == key {
-                        return Err(Failure::usage(format!(
-                            "Cannot mv a file onto itself: s3://{bucket}/{key}"
-                        )));
                     }
                     plan.push(
                         Shown {
