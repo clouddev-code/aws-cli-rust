@@ -243,11 +243,12 @@ fn run_inner(
     } else {
         None
     };
-    // The command name customizations are keyed on, and where the
-    // operation's own arguments start.
-    let (cli_op, args_from) = match &waiter {
-        Some(w) => (crate::waiter::waiter_cli_name(&w.name), 3),
-        None => (sub.to_string(), 2),
+    // The names customizations are keyed on (`<parent>.<name>`, the
+    // parent of a waiter is `wait`), and where the operation's own
+    // arguments start.
+    let (parent, cli_op, args_from) = match &waiter {
+        Some(w) => ("wait", crate::waiter::waiter_cli_name(&w.name), 3),
+        None => (command, sub.to_string(), 2),
     };
     let op_name = match &waiter {
         Some(w) => w.operation.as_str(),
@@ -284,7 +285,7 @@ fn run_inner(
             outfile: streaming_output.is_some() || select_output.is_some(),
         },
     );
-    crate::customize::customize_arg_table(command, &cli_op, &mut table);
+    crate::customize::customize_arg_table(parent, &cli_op, &mut table);
 
     let op_tokens: Vec<String> = rest.iter().skip(args_from).cloned().collect();
     if op_tokens.first().map(String::as_str) == Some("help") {
