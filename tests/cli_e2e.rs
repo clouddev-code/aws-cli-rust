@@ -1848,6 +1848,34 @@ fn waiters_poll_until_a_final_state() {
     let r = run(&["ec2", "wait", "bogus-state"], vec![]).unwrap();
     assert_eq!(r.code, 252);
 
+    // Shorthand special cases are keyed on the waiter's operation
+    // (`elb.describe-instance-health`), not on the waiter name.
+    let (r, _) = run_recording_sleeps(
+        &[
+            "elb",
+            "wait",
+            "instance-in-service",
+            "--load-balancer-name",
+            "lb",
+            "--instances",
+            "i-1",
+            "i-2",
+        ],
+        vec![ok(
+            "<DescribeInstanceHealthResponse><DescribeInstanceHealthResult><InstanceStates>\
+             <member><InstanceId>i-1</InstanceId><State>InService</State></member>\
+             <member><InstanceId>i-2</InstanceId><State>InService</State></member>\
+             </InstanceStates></DescribeInstanceHealthResult></DescribeInstanceHealthResponse>",
+        )],
+        default_env(),
+    )
+    .unwrap();
+    assert_eq!(r.code, 0, "stderr: {}", r.stderr);
+    let sent = body(&r.requests[0]);
+    assert!(sent.contains("Action=DescribeInstanceHealth"), "{sent}");
+    assert!(sent.contains("Instances.member.1.InstanceId=i-1"), "{sent}");
+    assert!(sent.contains("Instances.member.2.InstanceId=i-2"), "{sent}");
+
     // Renames keyed on `wait.<waiter>` (argrename.py) apply to waiters.
     let (r, _) = run_recording_sleeps(
         &[

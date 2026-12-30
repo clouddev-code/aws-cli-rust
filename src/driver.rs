@@ -352,12 +352,15 @@ fn run_inner(
     let mut cli_input: Option<(ArgTarget, String)> = None;
     let mut skeleton: Option<String> = None;
     let mut outfile: Option<String> = None;
+    // `process-cli-arg.<service>.<operation>` is named after the operation
+    // model, also for a waiter.
+    let param_op = crate::naming::cli_name(op_name);
     for (idx, value) in &parsed {
         let def = &table[*idx];
         let pctx = ParamContext {
             cli_name: &def.cli_name,
             binary_format,
-            operation: Some((command, &cli_op)),
+            operation: Some((command, &param_op)),
         };
         match (&def.target, value) {
             (ArgTarget::Member(name), ArgValue::Bool(b)) => {
