@@ -34,6 +34,12 @@ fn completes_commands_operations_and_options() {
     assert_eq!(c, ["instance-running"]);
     let c = candidates("awsr ec2 w").unwrap();
     assert!(c.contains(&"wait".to_string()));
+    // Waiter arguments are renamed like the operation's (`--version` left
+    // is the global flag).
+    let c = candidates("awsr sagemaker wait image-version-created --vers").unwrap();
+    assert_eq!(c, ["--version-number", "--version"]);
+    let c = candidates("awsr sagemaker describe-image-version --vers").unwrap();
+    assert_eq!(c, ["--version-number", "--version"]);
     // Options: renamed booleans, used ones left out, paging tokens hidden.
     let c = candidates("awsr ec2 create-image --instance-id i-1 --re").unwrap();
     assert!(c.contains(&"--reboot".to_string()), "{c:?}");

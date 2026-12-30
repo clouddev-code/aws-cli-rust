@@ -1847,6 +1847,34 @@ fn waiters_poll_until_a_final_state() {
 
     let r = run(&["ec2", "wait", "bogus-state"], vec![]).unwrap();
     assert_eq!(r.code, 252);
+
+    // Renames keyed on `wait.<waiter>` (argrename.py) apply to waiters.
+    let (r, _) = run_recording_sleeps(
+        &[
+            "sagemaker",
+            "wait",
+            "image-version-created",
+            "--image-name",
+            "img",
+            "--version-number",
+            "3",
+        ],
+        vec![ok(r#"{"ImageVersionStatus":"CREATED"}"#)],
+        default_env(),
+    )
+    .unwrap();
+    assert_eq!(r.code, 0, "stderr: {}", r.stderr);
+    assert_eq!(body(&r.requests[0]), r#"{"ImageName":"img","Version":3}"#);
+    let r = run(
+        &["sagemaker", "wait", "image-version-deleted", "help"],
+        vec![],
+    )
+    .unwrap();
+    assert!(
+        r.stdout.contains("[--version-number <value>]"),
+        "{}",
+        r.stdout
+    );
 }
 
 #[test]
