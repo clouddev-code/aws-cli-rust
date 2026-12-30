@@ -5,6 +5,7 @@
 //!
 //! Keys use CLI names: `<command>.<operation>.<argument>`, `*` matches any
 //! command or operation, exactly like the event names they are registered on.
+//! A waiter's event is `wait.<waiter>`, whatever its service.
 
 use crate::cli::ArgDef;
 use crate::model::ServiceModel;
@@ -130,6 +131,8 @@ pub const ARGUMENT_RENAMES: &[(&str, &str)] = &[
     ("sagemaker.describe-image-version.version", "version-number"),
     ("sagemaker.list-aliases.version", "version-number"),
     ("sagemaker.update-image-version.version", "version-number"),
+    ("wait.image-version-created.version", "version-number"),
+    ("wait.image-version-deleted.version", "version-number"),
     ("iotwireless.*.lo-ra-wan", "lorawan"),
     ("codepipeline.get-action-type.version", "action-version"),
     ("ecs.*.no-enable-execute-command", "disable-execute-command"),

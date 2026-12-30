@@ -133,8 +133,9 @@ pub fn complete(loader: &Loader, config: &SharedConfig, line: &str) -> Vec<Strin
         .map(|d| crate::waiter::waiters(&d))
         .unwrap_or_default();
 
-    // Which operation (and argument table) the line is in.
-    let (op_name, cli_op) = match positionals.get(1).copied() {
+    // Which operation (and argument table) the line is in, and the names
+    // customizations are keyed on (the parent of a waiter is `wait`).
+    let (op_name, parent, cli_op) = match positionals.get(1).copied() {
         None => {
             if current.starts_with('-') {
                 return filter(
@@ -170,12 +171,12 @@ pub fn complete(loader: &Loader, config: &SharedConfig, line: &str) -> Vec<Strin
                 .iter()
                 .find(|w| crate::waiter::waiter_cli_name(&w.name) == *name)
             {
-                Some(w) => (w.operation.clone(), name.to_string()),
+                Some(w) => (w.operation.clone(), "wait", name.to_string()),
                 None => return Vec::new(),
             },
         },
         Some(sub) => match commands.iter().find(|c| c.cli_name == sub) {
-            Some(c) => (c.operation.clone(), sub.to_string()),
+            Some(c) => (c.operation.clone(), command, sub.to_string()),
             None => return Vec::new(),
         },
     };
@@ -196,7 +197,7 @@ pub fn complete(loader: &Loader, config: &SharedConfig, line: &str) -> Vec<Strin
             outfile: op.streaming_output_member().is_some(),
         },
     );
-    crate::customize::customize_arg_table(command, &cli_op, &mut table);
+    crate::customize::customize_arg_table(parent, &cli_op, &mut table);
 
     // The value of an operation option: enum values.
     if let Some(def) = table.iter().find(|d| d.cli_name == prev) {
