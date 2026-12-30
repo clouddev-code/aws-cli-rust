@@ -36,7 +36,8 @@ pub struct ParamContext<'a> {
     pub cli_name: &'a str,
     pub binary_format: BinaryFormat,
     /// (command, operation) the argument belongs to, e.g. `("elb",
-    /// "remove-tags")`.
+    /// "remove-tags")`: the CLI name of the operation model, also when the
+    /// command is a waiter.
     pub operation: Option<(&'a str, &'a str)>,
 }
 
